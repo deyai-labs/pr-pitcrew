@@ -384,12 +384,26 @@ function fold(summary, body, language = '') {
  * Skipped on purpose: tool outputs (the bulk of a session, and a reader
  * following along does not need them), reasoning, and the bookkeeping parts
  * (`step-start`, `snapshot`, `patch`) that describe the machinery rather than
- * the work. `step-finish` is read for its numbers only.
+ * the work. `step-finish` is counted, one per model call.
  */
-function transcript(session) {
+export function transcript(session) {
   const messages = Array.isArray(session?.messages) ? session.messages : [];
   const blocks = [];
-  const stats = { calls: 0, refusals: 0, cost: 0, input: 0, output: 0, agent: '', model: '', start: NaN, end: NaN };
+  const stats = {
+    calls: 0,
+    refusals: 0,
+    steps: 0,
+    cost: 0,
+    input: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    reasoning: 0,
+    agent: '',
+    model: '',
+    start: NaN,
+    end: NaN,
+  };
 
   for (const message of messages) {
     const info = message?.info ?? {};
@@ -404,8 +418,15 @@ function transcript(session) {
       stats.agent ||= String(info.agent ?? '');
       stats.model ||= [info.providerID, info.modelID].filter(Boolean).join('/');
       stats.cost += Number(info.cost) || 0;
+      // OpenCode splits the provider's numbers: `input` is the part that was
+      // not read from or written to the cache, and `output` leaves out the
+      // reasoning. Each is kept, and the totals below add them up again.
       stats.input += Number(info.tokens?.input) || 0;
+      stats.cacheRead += Number(info.tokens?.cache?.read) || 0;
+      stats.cacheWrite += Number(info.tokens?.cache?.write) || 0;
       stats.output += Number(info.tokens?.output) || 0;
+      stats.reasoning += Number(info.tokens?.reasoning) || 0;
+      stats.steps += parts.filter(part => part?.type === 'step-finish').length;
     }
 
     for (const part of parts) {
@@ -479,6 +500,28 @@ function transcript(session) {
   return { blocks, stats };
 }
 
+/** Every input token the model was sent, from the cache or not. */
+const inputTotal = stats => stats.input + stats.cacheRead + stats.cacheWrite;
+const outputTotal = stats => stats.output + stats.reasoning;
+
+/**
+ * One line for the job log, with exact numbers.
+ *
+ * The run summary rounds, and the API cannot read it. A search in the job log
+ * finds this line, and it is the data for comparing one runtime, model or
+ * prompt with another.
+ */
+export function usageLine(stats) {
+  const facts = [
+    `${stats.steps} model call${stats.steps === 1 ? '' : 's'}`,
+    `input ${inputTotal(stats)} (uncached ${stats.input}, cache read ${stats.cacheRead}, cache write ${stats.cacheWrite})`,
+    `output ${outputTotal(stats)} (reasoning ${stats.reasoning})`,
+    // Zero means the endpoint publishes no prices, not that the run was free.
+    stats.cost > 0 && `cost $${stats.cost.toFixed(4)}`,
+  ].filter(Boolean);
+  return `Token use: ${facts.join(', ')}`;
+}
+
 /** The one line above the transcript: whose steps these are, and what they cost. */
 function header(stats) {
   const wall = Number.isFinite(stats.start) && Number.isFinite(stats.end) ? span(stats.end - stats.start) : '';
@@ -488,7 +531,8 @@ function header(stats) {
     `${stats.calls} tool call${stats.calls === 1 ? '' : 's'}`,
     stats.refusals > 0 && `${stats.refusals} refused`,
     wall,
-    stats.input + stats.output > 0 && `${tokens(stats.input)} in / ${tokens(stats.output)} out`,
+    inputTotal(stats) + outputTotal(stats) > 0 &&
+      `${tokens(inputTotal(stats))} in${stats.cacheRead > 0 ? ` (${tokens(stats.cacheRead)} cached)` : ''} / ${tokens(outputTotal(stats))} out`,
     // Zero means the endpoint publishes no prices, not that the run was free.
     stats.cost > 0 && `$${stats.cost.toFixed(4)}`,
   ].filter(Boolean);
@@ -503,6 +547,7 @@ function main() {
   if (!session) giveUp('the session export could not be read.');
 
   const { blocks, stats } = transcript(session);
+  console.log(usageLine(stats));
   if (blocks.length === 0) giveUp('the session holds no steps to show.');
 
   const lines = [`## ${title} — what the agent did`, '', header(stats), ''];

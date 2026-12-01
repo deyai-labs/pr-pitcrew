@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-01
+
+### Changed
+
+- **One model call fewer per run.** OpenCode gave each session a title with an extra call to the
+  review model, with the prompt and the whole diff as input. The generated configuration now
+  disables the hidden `title` agent.
+- **The job log shows the exact token use.** "Publish the agent's steps" writes one line that starts
+  with `Token use:`: model calls, input with its cached part, output with its reasoning, and the
+  cost if the endpoint publishes prices.
+
+### Fixed
+
+- **The token count in the transcript header includes the cache and the reasoning.** OpenCode
+  stores input without cached tokens and output without reasoning, so the header showed too little
+  on a run with a warm cache.
+
 ## [1.5.2] - 2026-12-01
 
 ### Fixed
@@ -246,7 +263,8 @@ is no plan to remove it.
 Version `1.0.0` rather than `0.1.0`: the interface is the one that had been running in a
 private repository for weeks, and `@v1` is what the documentation references.
 
-[Unreleased]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.3...HEAD
+[1.5.3]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.4.1...v1.5.0

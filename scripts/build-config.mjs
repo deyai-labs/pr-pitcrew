@@ -159,6 +159,13 @@ export function buildConfig({ agent, profile, model, temperature, description })
     default_agent: agent,
     model: `${PROVIDER}/${bare}`,
     agent: {
+      // OpenCode names every new session with one more model call. It sends the
+      // whole first message - the prompt and the diff - and, with no small
+      // model for this provider, it uses the review model. Nobody reads the
+      // title, and the transcript does not count the call. Disabling the
+      // hidden `title` agent removes the call (`ensureTitle` in
+      // session/prompt.ts returns when the agent is missing).
+      title: { disable: true },
       [agent]: {
         mode: 'primary',
         description,

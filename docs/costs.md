@@ -87,7 +87,9 @@ Honest gaps, listed rather than glossed over:
 
 - No per-agent token accounting is published here. The run transcript prints the tokens and, when
   the endpoint publishes prices, the cost of each run, so the data exists per run, in your own run
-  summaries. It has not been aggregated into a table anyone should budget from.
+  summaries. The job log of "Publish the agent's steps" has the exact numbers in one line: search
+  for `Token use:`. It gives the model calls, the input with its cached part, and the output with
+  its reasoning. Nothing aggregates these lines into a table anyone should budget from yet.
 - The image pull for the acceptance test is not cached across runs.
 - There is no cost ceiling. Nothing in this package stops a run from being expensive; the timeouts
   are the only backstop, and they are time, not money.
