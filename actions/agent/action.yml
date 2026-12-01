@@ -477,9 +477,17 @@ runs:
     # nothing is fetched that the runtime would not have fetched itself. Both
     # paths need it; on the comment path the OpenCode action starts the same
     # runtime. A failure here only costs the time the runtime would have spent.
+    #
+    # The branch under review must not choose where this package comes from: the
+    # runtime imports it into the process that holds the model key. So npm runs
+    # outside the workspace, where no `.npmrc` of the branch lies on its path,
+    # and the registry is given on the command line for the package's scope and
+    # for everything else. npm 7 and later already read the project config from
+    # `--prefix`, not from the working directory; this does not depend on that.
     - name: Install the runtime's plugin package
       if: steps.diff.outputs.skip != 'true'
       shell: bash
+      working-directory: ${{ runner.temp }}
       env:
         VERSION: ${{ inputs.opencode-version }}
       run: |
@@ -491,6 +499,7 @@ runs:
         for dir in "$HOME/.config/opencode" "$HOME/.opencode"; do
           mkdir -p "$dir"
           if npm install --prefix "$dir" --save-exact --ignore-scripts --no-audit --no-fund \
+            --registry=https://registry.npmjs.org/ --@opencode-ai:registry=https://registry.npmjs.org/ \
             "@opencode-ai/plugin@$VERSION"; then
             echo "Installed @opencode-ai/plugin@$VERSION into $dir."
           else
