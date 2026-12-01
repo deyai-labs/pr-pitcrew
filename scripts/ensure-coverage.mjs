@@ -35,6 +35,7 @@ import { existsSync, readFileSync, writeFileSync, openSync, closeSync, statSync 
 import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { READ_TIMEOUT_MS, killAfter, turnTimeoutMs } from './runtime-timeout.mjs';
 import {
   coverageCaption,
   measureCoverage,
@@ -86,6 +87,7 @@ function loadSession() {
       encoding: 'utf8',
       maxBuffer: 32 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...killAfter(READ_TIMEOUT_MS),
     });
   } catch (error) {
     console.log(`::warning::Could not list OpenCode sessions: ${error.shortMessage ?? error.message}`);
@@ -111,6 +113,7 @@ function loadSession() {
       encoding: 'utf8',
       maxBuffer: 512 * 1024 * 1024,
       stdio: ['ignore', handle, 'pipe'],
+      ...killAfter(READ_TIMEOUT_MS),
     });
   } catch (error) {
     console.log(`::warning::Could not export session ${newest.id}: ${error.shortMessage ?? error.message}`);
@@ -161,9 +164,14 @@ function continueForFiles(missing) {
       encoding: 'utf8',
       stdio: 'inherit',
       env: process.env,
+      ...killAfter(turnTimeoutMs()),
     });
-  } catch {
-    console.log('::warning::The file-coverage retry did not finish cleanly.');
+  } catch (error) {
+    console.log(
+      error?.signal === 'SIGKILL'
+        ? `::warning::The file-coverage retry did not finish within ${turnTimeoutMs() / 1000} s and was stopped.`
+        : '::warning::The file-coverage retry did not finish cleanly.',
+    );
   }
 }
 

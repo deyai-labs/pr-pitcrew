@@ -463,6 +463,50 @@ runs:
         # and publish-transcript.mjs look for the binary afterwards.
         "$HOME/.opencode/bin/opencode" --version
 
+    # Before it loads a custom tool - and write_report is one - OpenCode installs
+    # @opencode-ai/plugin into every config directory and waits for it. It does
+    # that with Arborist inside its own process. Since 2026-12-01 that install
+    # takes minutes of CPU and more than a gigabyte of memory: 3:45 minutes on a
+    # fast hosted runner, and on a small self-hosted VM it never finished before
+    # the kernel killed the runtime. The model got no request in that time, and
+    # the log showed nothing after the agent's name.
+    #
+    # npm does the same install in seconds. OpenCode then finds node_modules and
+    # a lockfile that lists the package, and skips its own install
+    # (packages/core/src/npm.ts, `install`). Same package, same pinned version:
+    # nothing is fetched that the runtime would not have fetched itself. Both
+    # paths need it; on the comment path the OpenCode action starts the same
+    # runtime. A failure here only costs the time the runtime would have spent.
+    #
+    # The branch under review must not choose where this package comes from: the
+    # runtime imports it into the process that holds the model key. So npm runs
+    # outside the workspace, where no `.npmrc` of the branch lies on its path,
+    # and the registry is given on the command line for the package's scope and
+    # for everything else. npm 7 and later already read the project config from
+    # `--prefix`, not from the working directory; this does not depend on that.
+    - name: Install the runtime's plugin package
+      if: steps.diff.outputs.skip != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        VERSION: ${{ inputs.opencode-version }}
+      run: |
+        set -uo pipefail
+        if [ -z "$VERSION" ]; then
+          echo "No pinned OpenCode version, so no matching plugin package to install."
+          exit 0
+        fi
+        for dir in "$HOME/.config/opencode" "$HOME/.opencode"; do
+          mkdir -p "$dir"
+          if npm install --prefix "$dir" --save-exact --ignore-scripts --no-audit --no-fund \
+            --registry=https://registry.npmjs.org/ --@opencode-ai:registry=https://registry.npmjs.org/ \
+            "@opencode-ai/plugin@$VERSION"; then
+            echo "Installed @opencode-ai/plugin@$VERSION into $dir."
+          else
+            echo "::warning::npm could not install @opencode-ai/plugin@$VERSION into $dir. The runtime installs it itself, which can take minutes."
+          fi
+        done
+
     - name: Run the agent
       if: github.event_name == 'pull_request' && steps.diff.outputs.skip != 'true'
       shell: bash
@@ -502,6 +546,7 @@ runs:
         # timeout takes the recovery, the artifact and the comment with it; this
         # ends the runtime a few minutes earlier and leaves them their turn.
         status=0
+        started=$SECONDS
         if [ -n "${PITCREW_AGENT_TIMEOUT:-}" ]; then
           timeout --signal=INT --kill-after=30s "$PITCREW_AGENT_TIMEOUT" \
             "$HOME/.opencode/bin/opencode" run --agent "$AGENT" --model "$MODEL" < "$PROMPT_FILE" || status=$?
@@ -511,10 +556,19 @@ runs:
 
         # 124 is the timeout, and it is the case this exists for: whatever the
         # agent has written down by now is recovered and published by the steps
-        # below. Every other failure still ends the step.
-        if [ "$status" -eq 124 ]; then
+        # below. 137 after the budget is the same timeout: a runtime whose main
+        # thread is busy never handles SIGINT, and `timeout` sends SIGKILL 30
+        # seconds later. Every other failure still ends the step.
+        budget_spent=false
+        if [ -n "${PITCREW_AGENT_TIMEOUT:-}" ] && [ $(( SECONDS - started )) -ge "$PITCREW_AGENT_TIMEOUT" ]; then
+          budget_spent=true
+        fi
+        if [ "$status" -eq 124 ] || { [ "$status" -eq 137 ] && [ "$budget_spent" = true ]; }; then
           echo '::warning::The agent ran out of its time budget and was stopped, so the steps below publish what it had.'
           exit 0
+        fi
+        if [ "$status" -eq 137 ]; then
+          echo '::error::The runtime was killed (SIGKILL) before its time budget ran out. On a small runner this is usually the kernel running out of memory.'
         fi
         exit "$status"
 

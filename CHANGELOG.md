@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-01
+
+### Fixed
+
+- **The agents work again on small self-hosted runners.** Before OpenCode loads the report tool,
+  it installs `@opencode-ai/plugin` inside its own process. Since 2026-12-01 that install takes
+  minutes and more than 1 GB of memory. On a VM with 2 vCPUs and 1.5 GB the runtime never sent its
+  first request: the log stopped after the agent's name, and the kernel killed the runtime. The
+  action now installs the same package at the same pinned version with npm before the agent
+  starts, and OpenCode skips its own install.
+- **A hanging runtime no longer holds the job until its timeout.** The recovery turns
+  (`run --continue`) and the session reads had no time limit. They now stop after 120 s (a turn,
+  `PITCREW_TURN_TIMEOUT` changes it) or 2 minutes (a read), and the report is still published.
+- **An agent stopped at its deadline counts as a timeout again.** The runtime ignores SIGINT while
+  its main thread is busy, so `timeout` killed it with SIGKILL (exit 137) and the step failed. Exit
+  137 after the budget now takes the timeout path. Exit 137 before it reports a likely
+  out-of-memory kill.
+
 ## [1.5.1] - 2026-11-24
 
 ### Fixed
@@ -228,7 +246,8 @@ is no plan to remove it.
 Version `1.0.0` rather than `0.1.0`: the interface is the one that had been running in a
 private repository for weeks, and `@v1` is what the documentation references.
 
-[Unreleased]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.2...HEAD
+[1.5.2]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/deyai-labs/pr-pitcrew/compare/v1.4.0...v1.4.1

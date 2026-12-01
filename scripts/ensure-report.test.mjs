@@ -57,8 +57,12 @@ if (args[0] === 'export') {
   process.exit(0);
 }
 if (args[0] === 'run') {
-  writeFileSync(process.env.REPORT_FILE, JSON.stringify({ verdict: 'pass', summary: 'No defects found.', findings: [] }));
-  process.exit(0);
+  // A runtime that never ends its turn, with a main thread that never yields.
+  if (mode === 'run-hangs') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  else {
+    writeFileSync(process.env.REPORT_FILE, JSON.stringify({ verdict: 'pass', summary: 'No defects found.', findings: [] }));
+    process.exit(0);
+  }
 }
 process.exit(0);
 `,
@@ -68,7 +72,7 @@ process.exit(0);
 };
 
 /** Runs the script against the fake CLI and hands back its output and its call log. */
-const runWithFakeCli = (mode, { dir, reportFile }) => {
+const runWithFakeCli = (mode, { dir, reportFile, env = {} }) => {
   const bin = fakeOpencode(dir);
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
@@ -87,6 +91,7 @@ const runWithFakeCli = (mode, { dir, reportFile }) => {
       ENSURE_REPORT_CONTINUE: '',
       RUNNER_TEMP: dir,
       MODEL: 'test-model',
+      ...env,
     },
   });
 
@@ -196,5 +201,25 @@ describe('ensure-report', () => {
       'the recovery turn was skipped for a session that was there all along',
     );
     matchObject(JSON.parse(readFileSync(reportFile, 'utf8')), { verdict: 'pass' });
+  });
+
+  // A recovery turn that does not end ran until the job's timeout, and took the
+  // report, the artifact and the comment with it. It is stopped now, and the
+  // steps after it still get their turn.
+  it('stops a recovery turn that does not end, and still exits cleanly', () => {
+    const dir = tmp();
+    const reportFile = join(dir, 'report.json');
+    const started = Date.now();
+
+    const { output, calls } = runWithFakeCli('run-hangs', {
+      dir,
+      reportFile,
+      env: { PITCREW_TURN_TIMEOUT: '1' },
+    });
+
+    assert.ok(calls.some(call => call.startsWith('run --continue')), 'the recovery turn never started');
+    assert.ok(Date.now() - started < 20_000, 'the hanging turn was not stopped');
+    assert.ok(output.includes('did not finish within 1 s and was stopped'), output);
+    assert.equal(existsSync(reportFile), false);
   });
 });
