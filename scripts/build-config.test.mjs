@@ -238,6 +238,14 @@ describe('buildConfig', () => {
     assert.equal(agent.mode, 'primary');
   });
 
+  it('disables the session title, which costs a model call with the whole diff', () => {
+    assert.deepEqual(config().agent.title, { disable: true });
+  });
+
+  it('defines no agent besides the title switch and the one it runs', () => {
+    assert.deepEqual(Object.keys(config().agent).sort(), ['bug-review', 'title']);
+  });
+
   it('refers to the endpoint and the key rather than embedding them', () => {
     const { options } = config().provider.llm;
     assert.equal(options.baseURL, '{env:PITCREW_LLM_API_BASE_URL}');

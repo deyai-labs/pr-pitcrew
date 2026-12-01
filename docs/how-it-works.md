@@ -194,9 +194,17 @@ What is generated looks like this:
   "share": "disabled",
   "default_agent": "<the agent>",
   "model": "llm/<the model>",
-  "agent": { "<the agent>": { "mode": "primary", "temperature": 0.1, "permission": { … } } }
+  "agent": {
+    "title": { "disable": true },
+    "<the agent>": { "mode": "primary", "temperature": 0.1, "permission": { … } }
+  }
 }
 ```
+
+`"title": { "disable": true }` removes a model call. OpenCode names each new session with the
+hidden `title` agent. That call sends the whole first message, the prompt and the diff, to the review
+model, because this provider has no small model. Nobody reads the title, and the transcript does not
+count the call.
 
 `{env:...}` is OpenCode's own substitution, so the endpoint and the key reach it as environment
 variables and the key never passes through a step output on its way in. `models` holds exactly the

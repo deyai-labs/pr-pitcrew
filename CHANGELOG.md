@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One model call fewer per run.** OpenCode gave each session a title with an extra call to the
+  review model, with the prompt and the whole diff as input. The generated configuration now
+  disables the hidden `title` agent.
+- **The job log shows the exact token use.** "Publish the agent's steps" writes one line that starts
+  with `Token use:`: model calls, input with its cached part, output with its reasoning, and the
+  cost if the endpoint publishes prices.
+
+### Fixed
+
+- **The token count in the transcript header includes the cache and the reasoning.** OpenCode
+  stores input without cached tokens and output without reasoning, so the header showed too little
+  on a run with a warm cache.
+
 ## [1.5.2] - 2026-12-01
 
 ### Fixed
