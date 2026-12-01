@@ -41,6 +41,7 @@ import { appendFileSync, readFileSync, existsSync, openSync, closeSync, statSync
 import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { READ_TIMEOUT_MS, killAfter } from './runtime-timeout.mjs';
 
 const title = process.env.TRANSCRIPT_TITLE ?? 'Pitcrew run';
 const exportFile = (process.env.SESSION_EXPORT ?? '').trim();
@@ -190,6 +191,7 @@ function opencode(args, what, stdout) {
       encoding: 'utf8',
       maxBuffer: 512 * 1024 * 1024,
       stdio: ['ignore', stdout ?? 'pipe', 'pipe'],
+      ...killAfter(READ_TIMEOUT_MS),
     });
   } catch (error) {
     giveUp(`\`${bin} ${args.join(' ')}\` failed (${what}): ${error.shortMessage ?? error.message}`);
@@ -203,6 +205,7 @@ function opencodeOutput(args, what) {
       encoding: 'utf8',
       maxBuffer: 512 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...killAfter(READ_TIMEOUT_MS),
     });
   } catch (error) {
     giveUp(`\`${bin} ${args.join(' ')}\` failed (${what}): ${error.shortMessage ?? error.message}`);
